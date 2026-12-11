@@ -1,0 +1,12 @@
+scenario: normal
+total_frames: 1706
+average_fps: 25.393
+average_latency_ms: 39.381
+average_inference_ms: 86.361
+minimum_fps: 3.482
+maximum_fps: 136.885
+label_switch_count: 31
+label_switch_rate: 8.493%
+average_confidence: 0.4401
+uncertain_frame_count: 228
+uncertain_frame_rate: 62.295%

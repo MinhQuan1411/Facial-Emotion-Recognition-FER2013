@@ -1,0 +1,12 @@
+scenario: far
+total_frames: 1416
+average_fps: 20.231
+average_latency_ms: 49.430
+average_inference_ms: 85.813
+minimum_fps: 3.534
+maximum_fps: 109.033
+label_switch_count: 37
+label_switch_rate: 7.789%
+average_confidence: 0.4723
+uncertain_frame_count: 299
+uncertain_frame_rate: 62.815%

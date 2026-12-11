@@ -1,0 +1,12 @@
+scenario: partial_occlusion
+total_frames: 773
+average_fps: 14.791
+average_latency_ms: 67.608
+average_inference_ms: 85.627
+minimum_fps: 3.743
+maximum_fps: 114.516
+label_switch_count: 30
+label_switch_rate: 6.834%
+average_confidence: 0.5455
+uncertain_frame_count: 172
+uncertain_frame_rate: 39.091%

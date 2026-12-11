@@ -1,0 +1,11 @@
+total_frames: 5525
+average_fps: 22.923
+average_latency_ms: 43.625
+average_inference_ms: 88.271
+minimum_fps: 0.382
+maximum_fps: 119.748
+label_switch_count: 114
+label_switch_rate: 8.339%
+average_confidence: 0.4656
+uncertain_frame_count: 710
+uncertain_frame_rate: 51.901%

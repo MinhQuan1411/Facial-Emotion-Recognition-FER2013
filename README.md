@@ -1,0 +1,107 @@
+# Facial Emotion Recognition (FER-2013) – CNN nhận diện 7 cảm xúc khuôn mặt qua webcam
+
+Đồ án môn **Thị giác máy tính – Đề tài 13: Phân loại cảm xúc khuôn mặt**. Dự án dùng một **CNN tự thiết kế** (TensorFlow/Keras), huấn luyện trên **FER-2013** để nhận diện 7 cảm xúc: *angry, disgust, fear, happy, sad, surprise, neutral*. Mô hình chạy **thời gian thực qua webcam**, trên ảnh tĩnh, hoặc trên giao diện web **Streamlit**. Repo có sẵn mô hình đã huấn luyện `best_fer_model.keras` (8 MB) và bộ kết quả đánh giá đầy đủ, kể cả kiểm thử độ ổn định trong nhiều điều kiện thực tế.
+
+![Training history](evaluation_results/training_history.png)
+
+---
+
+## 1. Kiến trúc hệ thống
+
+```
+ Webcam / ảnh ──► Haar Cascade (frontal face) ──► mở rộng khung +20% ──► ROI xám ──► resize 48×48 ──► CLAHE ──► /255
+                                                                                                     │
+                         ┌───────────────────────────────────────────────────────────────────────────┘
+                         ▼
+     CNN (4 khối Conv + BN + MaxPool + Dropout → GAP → Dense 256 → Softmax 7)
+                         │  xác suất 7 lớp
+                         ▼
+     Làm mượt: trung bình 5 khung gần nhất ──► ngưỡng tin cậy 0.45 ──► nhãn cảm xúc hoặc "uncertain" ──► vẽ lên khung hình
+```
+
+- **`fer_preprocessing.py` là module tiền xử lý dùng chung** cho cả huấn luyện lẫn suy luận. Lý do: tiền xử lý lúc train và lúc chạy webcam phải giống hệt nhau. Trước đây hai nơi bị lệch nhau khiến mô hình đoán gần như ngẫu nhiên (độ tin cậy ~14.5 % ≈ 1/7).
+- **CLAHE** (clip 2.0, lưới 8×8) giảm ảnh hưởng của ánh sáng không đều.
+- **Làm mượt theo thời gian** (`EmotionSmoother`, cửa sổ 5 khung) và **ngưỡng tin cậy 0.45** giúp nhãn không nhảy liên tục giữa các khung hình.
+
+## 2. Huấn luyện (`train_fer.py`)
+
+| Thành phần | Cấu hình |
+|---|---|
+| Dữ liệu | Gộp train + test của FER-2013 (35 887 ảnh), **chia lại 70/15/15** theo từng lớp, kiểm tra trùng tên file giữa các tập để phát hiện rò rỉ |
+| Tăng cường | xoay ±15°, dịch 10 %, zoom 15 %, lật ngang, kèm CLAHE (val/test chỉ áp dụng CLAHE) |
+| Mô hình | Conv32×2 → Conv64×2 → Conv128×2 → Conv256, mỗi khối có BatchNorm + MaxPool + Dropout 0.25–0.3; GlobalAveragePooling → Dense 256 → Dropout 0.5 → Softmax 7 |
+| Tối ưu | Adam lr 1e-3, batch 64, tối đa 60 epoch, **class_weight = "balanced"** (lớp disgust chỉ có 547 ảnh) |
+| Callbacks | EarlyStopping (val_loss, patience 15), ReduceLROnPlateau (×0.5, patience 5), ModelCheckpoint (lưu mô hình có val_accuracy tốt nhất) |
+| Tiếp tục huấn luyện | Lưu mô hình sau mỗi epoch và số epoch vào `training_state.json`. Dừng bằng Ctrl+C rồi chạy lại sẽ train tiếp |
+| Đánh giá | Classification report, ma trận nhầm lẫn (CSV + PNG), biểu đồ lịch sử huấn luyện, tóm tắt các lớp và cặp lớp dễ nhầm nhất |
+
+## 3. Kết quả
+
+### Trên tập test (5 390 ảnh)
+**Accuracy = 62.8 %**, loss = 0.970, macro-F1 = 0.596.
+
+| Cảm xúc | Precision | Recall | F1 | Số ảnh |
+|---|---|---|---|---|
+| happy | 0.875 | 0.830 | **0.852** | 1 349 |
+| surprise | 0.704 | 0.780 | 0.740 | 601 |
+| neutral | 0.494 | 0.747 | 0.594 | 931 |
+| disgust | 0.449 | 0.735 | 0.557 | 83 |
+| angry | 0.555 | 0.554 | 0.554 | 744 |
+| sad | 0.560 | 0.428 | 0.485 | 913 |
+| fear | 0.520 | **0.311** | **0.389** | 769 |
+
+- Cặp lớp bị nhầm nhiều nhất: **sad → neutral (287 ảnh)**, kế đến angry → neutral (149) và fear → sad/neutral/angry.
+- Để tham khảo: độ chính xác của con người trên FER-2013 vào khoảng 65 ± 5 %. Mức 62.8 % của một CNN nhỏ tự huấn luyện là kết quả hợp lý.
+
+![Confusion matrix](evaluation_results/confusion_matrix.png)
+
+### Kiểm thử webcam thời gian thực (`evaluation_results/`)
+
+| Điều kiện | FPS TB | Thời gian suy luận | Độ tin cậy TB | Khung "uncertain"* | Tỷ lệ đổi nhãn* |
+|---|---|---|---|---|---|
+| Bình thường | 25.4 | 86 ms | 0.44 | 62.3 % | 8.5 % |
+| Gần camera | 38.6 | 101 ms | 0.41 | 70.0 % | 5.3 % |
+| Xa camera | 20.2 | 86 ms | 0.47 | 62.8 % | 7.8 % |
+| Che một phần mặt | 14.8 | 86 ms | 0.55 | 39.1 % | 6.8 % |
+| Phiên dài (5 525 khung) | 22.9 | 88 ms | 0.47 | 51.9 % | 8.3 % |
+
+\* Tính trên các khung **có phát hiện được khuôn mặt**. FPS và độ trễ trung bình tính trên **mọi** khung hình, kể cả khung không có mặt (không chạy mô hình), nên độ trễ trung bình có thể nhỏ hơn thời gian suy luận.
+
+## 4. Cài đặt và chạy
+
+```bash
+pip install -r requirements.txt
+python main.py            # menu: 1 Train | 2 Webcam | 3 Ảnh tĩnh | 4 Robustness test
+streamlit run app.py      # giao diện web xem camera + biểu đồ xác suất 7 cảm xúc
+```
+- Có thể **dùng ngay** mô hình `best_fer_model.keras` cho mục 2, 3, 4 mà không cần huấn luyện lại.
+- Muốn huấn luyện lại thì tải **FER-2013** (Kaggle, `archive.zip`), giải nén, rồi sửa `RAW_TRAIN_DIR` / `RAW_TEST_DIR` ở đầu `train_fer.py`. Dataset không có trong repo.
+- `make_report_docx.py` và các file `make_chapter3_*` sinh lại báo cáo và bài nói `.docx` từ thư mục `evaluation_results/`. Bản đã sinh nằm trong `docs/`.
+
+## 5. Ưu điểm
+- **Pipeline tiền xử lý dùng chung** cho huấn luyện và suy luận, tránh lỗi lệch tiền xử lý rất hay gặp. Có hàm kiểm tra kích thước, kiểu dữ liệu và miền giá trị của tensor đầu vào.
+- Xử lý **mất cân bằng lớp** bằng class weight. Chia lại dữ liệu 70/15/15 có **kiểm tra rò rỉ** theo tên file. Đặt seed để tái lập.
+- Huấn luyện có thể **dừng và tiếp tục** (checkpoint mỗi epoch). Có EarlyStopping và giảm learning rate tự động.
+- Suy luận ổn định hơn nhờ **làm mượt 5 khung và ngưỡng uncertain**: thà báo "uncertain" còn hơn báo sai.
+- **Đánh giá rất đầy đủ**: chỉ số từng lớp, ma trận nhầm lẫn, cặp lớp dễ nhầm, và **kiểm thử độ ổn định có định lượng** (FPS, độ trễ, tỷ lệ đổi nhãn, độ tin cậy) theo các tình huống gần, xa, che mặt.
+- Có 3 cách dùng (menu console, webcam, Streamlit) và bộ script tự sinh báo cáo.
+
+## 6. Nhược điểm / hạn chế
+1. **Accuracy 62.8 %**. Lớp **fear** chỉ đạt recall 31 %, lớp sad 43 %. Mô hình **thiên về đoán neutral** (precision của neutral chỉ 0.49).
+2. Trên webcam, **độ tin cậy trung bình chỉ 0.41–0.55**, và **khoảng 50–70 % khung có mặt bị gắn nhãn "uncertain"**. Trong thực tế mô hình thường không đưa ra được kết luận chắc chắn.
+3. **Lệch miền dữ liệu (domain gap)**: FER-2013 gồm ảnh xám 48×48 lấy từ Internet, phần lớn là biểu cảm "diễn". Khuôn mặt từ webcam thật (biểu cảm tự nhiên, ánh sáng và góc khác) khác hẳn, nên độ tin cậy giảm.
+4. **Haar Cascade** chỉ bắt tốt mặt nhìn thẳng, kém khi mặt nghiêng, thiếu sáng hoặc bị che. Nếu không tìm thấy mặt trong ảnh tĩnh, chương trình **dùng nguyên ảnh** làm khuôn mặt, nên kết quả có thể vô nghĩa.
+5. Kiểm tra rò rỉ dữ liệu chỉ dựa trên **tên file**. FER-2013 có nhiều **ảnh trùng nội dung** nằm ở cả train lẫn test, nên vẫn có thể rò rỉ.
+6. **Thời gian suy luận ~86–100 ms** cho một mô hình 48×48 khá chậm, do gọi `model.predict()` cho từng khung (overhead lớn). Mỗi khung chỉ xử lý một mặt trong phần đo hiệu năng.
+7. Đường dẫn dữ liệu tuyệt đối `E:\phyton\...`. Mô hình chỉ có định dạng `.keras`, chưa tối ưu cho thiết bị nhúng.
+
+## 7. Hướng khắc phục & tối ưu
+- **Mô hình mạnh hơn**: transfer learning (VGG-Face, ResNet18, EfficientNet-B0, MobileNetV3) với ảnh phóng lên 96–112 px; dùng **FER+** (nhãn đã làm sạch) hoặc **AffectNet / RAF-DB** cho biểu cảm tự nhiên. Trên FER-2013 các mô hình tốt hiện đạt khoảng 73–76 %.
+- Xử lý các lớp yếu: **focal loss**, label smoothing, tăng cường mạnh hơn (MixUp/CutMix, đổi độ sáng, che ngẫu nhiên). Tăng dữ liệu cho fear/sad. Test-time augmentation (ảnh + ảnh lật).
+- **Phát hiện mặt tốt hơn**: thay Haar bằng **YuNet** (OpenCV DNN), MediaPipe Face Detection hoặc RetinaFace. **Căn chỉnh mặt** theo landmark mắt trước khi cắt. Báo "không thấy mặt" thay vì dùng nguyên ảnh.
+- **Tăng tốc**: gọi trực tiếp `model(x, training=False)` hoặc dồn nhiều mặt vào một batch; chuyển sang **TFLite/ONNX** kèm lượng tử hoá INT8; chỉ chạy mô hình mỗi N khung kết hợp theo dõi khuôn mặt (tracking).
+- Loại ảnh trùng bằng **perceptual hash** trước khi chia tập. Hiệu chỉnh độ tin cậy (temperature scaling) để ngưỡng 0.45 có ý nghĩa hơn.
+- Dùng đường dẫn tương đối hoặc tham số dòng lệnh. Thêm script tải dataset tự động.
+
+---
+*Đồ án Thị giác máy tính – Đề tài 13 · Python, TensorFlow/Keras, OpenCV, Streamlit.*

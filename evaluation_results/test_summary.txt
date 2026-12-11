@@ -1,0 +1,6 @@
+Best checkpoint: best_fer_model.keras
+Test loss: 0.970100
+Test accuracy: 0.628200
+Lowest recall: fear (0.310793)
+Lowest F1-score: fear (0.388934)
+Most confused pair (actual -> predicted): sad -> neutral (287 samples)

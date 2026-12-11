@@ -1,0 +1,12 @@
+scenario: near
+total_frames: 520
+average_fps: 38.563
+average_latency_ms: 25.931
+average_inference_ms: 100.770
+minimum_fps: 3.352
+maximum_fps: 106.496
+label_switch_count: 1
+label_switch_rate: 5.263%
+average_confidence: 0.4090
+uncertain_frame_count: 14
+uncertain_frame_rate: 70.000%

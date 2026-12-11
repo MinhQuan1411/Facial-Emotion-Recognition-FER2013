@@ -1,0 +1,10 @@
+__pycache__/
+*.py[cod]
+.venv/
+~$*
+data/
+data_split/
+archive/
+archive.zip
+last_epoch_model.keras
+training_state.json
