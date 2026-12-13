@@ -6,6 +6,15 @@
 
 ---
 
+## 👥 Sinh viên thực hiện
+
+| STT | Họ và tên |
+|:-:|---|
+| 1 | Lại Đỗ Minh Quân |
+| 2 | Nguyễn Vũ Thanh |
+| 3 | Hồ Ấn Triệu |
+| 4 | Nguyễn Thị Thủy Tiên |
+
 ## 1. Kiến trúc hệ thống
 
 ```
@@ -102,6 +111,22 @@ streamlit run app.py      # giao diện web xem camera + biểu đồ xác suấ
 - **Tăng tốc**: gọi trực tiếp `model(x, training=False)` hoặc dồn nhiều mặt vào một batch; chuyển sang **TFLite/ONNX** kèm lượng tử hoá INT8; chỉ chạy mô hình mỗi N khung kết hợp theo dõi khuôn mặt (tracking).
 - Loại ảnh trùng bằng **perceptual hash** trước khi chia tập. Hiệu chỉnh độ tin cậy (temperature scaling) để ngưỡng 0.45 có ý nghĩa hơn.
 - Dùng đường dẫn tương đối hoặc tham số dòng lệnh. Thêm script tải dataset tự động.
+
+## 🔐 Lỗ hổng còn tồn tại & hướng khắc phục (dành cho người tải về sử dụng)
+
+> Đánh giá tĩnh mã nguồn ngày 13/12/2026. Dự án phục vụ **học tập**, chưa được kiểm thử bảo mật để dùng trong môi trường thật. Nếu tải về sử dụng, hãy đọc bảng dưới và khắc phục các mục 🔴 trước khi triển khai.
+
+| # | Lỗ hổng | Vị trí | Mức | Rủi ro | Cách khắc phục |
+|:-:|---|---|:-:|---|---|
+| 1 | Nạp file mô hình `.keras` từ nguồn không tin cậy | `run_webcam.py` (`load_fer_model`, `_load_model_without_quantization_config`) | 🟠 Trung bình | File mô hình bị chỉnh sửa (ví dụ có lớp `Lambda`) có thể chạy mã tuỳ ý khi nạp | Chỉ dùng `best_fer_model.keras` trong repo hoặc tự huấn luyện; không bao giờ bật `safe_mode=False` |
+| 2 | Streamlit mở webcam của máy chủ | `app.py` (`open_camera_once`) + `streamlit run` | 🟠 Trung bình | Nếu chạy trên mạng LAN, người khác mở giao diện và bấm *Bật camera* là bật webcam trên máy của bạn | Chạy với `--server.address 127.0.0.1`; tắt ứng dụng khi không dùng |
+| 3 | Đường dẫn tuyệt đối viết cứng (`C:\…`) | `train_fer.py` (`RAW_TRAIN_DIR`, `RAW_TEST_DIR`) | 🟡 Thấp | Chạy trên máy khác sẽ lỗi, hoặc ghi/ghi đè file vào thư mục ngoài ý muốn nếu thư mục đó tồn tại | Đổi sang đường dẫn tương đối theo thư mục dự án (`pathlib.Path(__file__).parent`) hoặc tham số dòng lệnh |
+| 4 | Thư viện không ghim phiên bản | `requirements.txt` | 🟡 Thấp | Cài vào thời điểm khác có thể kéo bản mới không tương thích hoặc bản đã bị lỗi bảo mật | Tạo môi trường ảo (`python -m venv .venv`), cài rồi `pip freeze > requirements.lock`; kiểm tra bằng `pip-audit` |
+
+### ✅ Checklist trước khi chạy
+
+- [ ] Chạy giao diện ở `127.0.0.1`.
+- [ ] Không nạp mô hình `.keras` tải từ nguồn lạ.
 
 ---
 *Đồ án Thị giác máy tính – Đề tài 13 · Python, TensorFlow/Keras, OpenCV, Streamlit.*
