@@ -8,25 +8,48 @@
 
 ## 👥 Sinh viên thực hiện
 
-| STT | Họ và tên |
-|:-:|---|
-| 1 | Lại Đỗ Minh Quân |
-| 2 | Nguyễn Vũ Thanh |
-| 3 | Hồ Ấn Triệu |
-| 4 | Nguyễn Thị Thủy Tiên |
+| STT | Họ và tên | GitHub |
+|:-:|---|---|
+| 1 | Lại Đỗ Minh Quân | [@MinhQuan1411](https://github.com/MinhQuan1411) |
+| 2 | Nguyễn Vũ Thanh | [@JustStarbon112](https://github.com/JustStarbon112) |
+| 3 | Hồ Ấn Triệu | [@HoAnTrieu](https://github.com/HoAnTrieu) |
+| 4 | Nguyễn Thị Thủy Tiên | [@ohgum998-max](https://github.com/ohgum998-max) |
 
 ## 1. Kiến trúc hệ thống
 
+```mermaid
+flowchart TB
+    subgraph PRE["🧹 Tiền xử lý"]
+        direction LR
+        IN["📷 Webcam / ảnh"] --> HC["Haar Cascade<br/>frontal face"] --> EX["Mở rộng khung +20%"] --> ROI["ROI xám<br/>resize 48×48"] --> CL["CLAHE → /255"]
+    end
+    subgraph NET["🧠 CNN"]
+        M["4 khối Conv + BN + MaxPool + Dropout<br/>→ GAP → Dense 256 → Softmax 7"]
+    end
+    subgraph POST["🎯 Hậu xử lý"]
+        direction LR
+        SM["Trung bình 5 khung gần nhất"] --> TH{"Tin cậy ≥ 0.45?"}
+        TH -->|"Có"| LB["Nhãn cảm xúc"]
+        TH -->|"Không"| UN["'uncertain'"]
+        LB & UN --> DR["🖼️ Vẽ lên khung hình"]
+    end
+    CL --> M -->|"xác suất 7 lớp"| SM
+
+    classDef input fill:#E3F2FD,stroke:#1E88E5,stroke-width:2px,color:#0D47A1
+    classDef ctrl fill:#E8F5E9,stroke:#43A047,stroke-width:2px,color:#1B5E20
+    classDef comm fill:#FFF8E1,stroke:#F9A825,stroke-width:2px,color:#E65100
+    classDef proc fill:#EDE7F6,stroke:#5E35B1,stroke-width:2px,color:#311B92
+    classDef store fill:#E0F7FA,stroke:#00ACC1,stroke-width:2px,color:#006064
+    classDef out fill:#FFEBEE,stroke:#E53935,stroke-width:2px,color:#B71C1C
+    class IN input
+    class HC,EX,ROI,CL,M,SM,TH proc
+    class LB,UN,DR out
+    style PRE fill:#F8FAFC,stroke:#94A3B8,stroke-width:1px,stroke-dasharray:5 3,color:#334155
+    style NET fill:#F8FAFC,stroke:#94A3B8,stroke-width:1px,stroke-dasharray:5 3,color:#334155
+    style POST fill:#F8FAFC,stroke:#94A3B8,stroke-width:1px,stroke-dasharray:5 3,color:#334155
 ```
- Webcam / ảnh ──► Haar Cascade (frontal face) ──► mở rộng khung +20% ──► ROI xám ──► resize 48×48 ──► CLAHE ──► /255
-                                                                                                     │
-                         ┌───────────────────────────────────────────────────────────────────────────┘
-                         ▼
-     CNN (4 khối Conv + BN + MaxPool + Dropout → GAP → Dense 256 → Softmax 7)
-                         │  xác suất 7 lớp
-                         ▼
-     Làm mượt: trung bình 5 khung gần nhất ──► ngưỡng tin cậy 0.45 ──► nhãn cảm xúc hoặc "uncertain" ──► vẽ lên khung hình
-```
+
+<sub>🟦 Đầu vào / cảm biến · 🟩 Vi điều khiển / bộ điều khiển · 🟨 Truyền thông · 🟪 Xử lý / AI · 🩵 Lưu trữ / Cloud · 🟥 Đầu ra / cơ cấu chấp hành</sub>
 
 - **`fer_preprocessing.py` là module tiền xử lý dùng chung** cho cả huấn luyện lẫn suy luận. Lý do: tiền xử lý lúc train và lúc chạy webcam phải giống hệt nhau. Trước đây hai nơi bị lệch nhau khiến mô hình đoán gần như ngẫu nhiên (độ tin cậy ~14.5 % ≈ 1/7).
 - **CLAHE** (clip 2.0, lưới 8×8) giảm ảnh hưởng của ánh sáng không đều.
