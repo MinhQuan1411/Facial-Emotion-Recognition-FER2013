@@ -55,6 +55,90 @@ flowchart TB
 - **CLAHE** (clip 2.0, lưới 8×8) giảm ảnh hưởng của ánh sáng không đều.
 - **Làm mượt theo thời gian** (`EmotionSmoother`, cửa sổ 5 khung) và **ngưỡng tin cậy 0.45** giúp nhãn không nhảy liên tục giữa các khung hình.
 
+## 📊 Dữ liệu & tiền xử lý
+
+### Bộ dữ liệu FER-2013
+
+| Mục | Giá trị |
+|---|---|
+| Nguồn | **FER-2013** (Kaggle, bản `archive.zip` có thư mục `train/` và `test/`) |
+| Số ảnh | **35.887** ảnh khuôn mặt, đã cắt sẵn, **xám 48×48** |
+| Số lớp | 7: angry · disgust · fear · happy · sad · surprise · neutral |
+| Nhãn | Theo tên thư mục lớp |
+| Chia dữ liệu | Gộp train + test gốc rồi **chia lại 70/15/15 trong từng lớp** (giữ tỉ lệ lớp), seed 42 → `evaluation_results/data_split_summary.csv` |
+| Có trong repo? | Không (dữ liệu của bên thứ ba). Repo có mô hình đã huấn luyện `best_fer_model.keras` |
+
+| Lớp | Train | Val | Test | Tổng | Tỉ lệ |
+|---|---:|---:|---:|---:|---:|
+| happy | 6.292 | 1.348 | 1.349 | 8.989 | 25,0 % |
+| neutral | 4.338 | 929 | 931 | 6.198 | 17,3 % |
+| sad | 4.253 | 911 | 913 | 6.077 | 16,9 % |
+| fear | 3.584 | 768 | 769 | 5.121 | 14,3 % |
+| angry | 3.467 | 742 | 744 | 4.953 | 13,8 % |
+| surprise | 2.801 | 600 | 601 | 4.002 | 11,2 % |
+| disgust | 382 | 82 | 83 | **547** | **1,5 %** |
+| **Tổng** | **25.117** | **5.380** | **5.390** | **35.887** | |
+
+Lớp **disgust ít hơn happy khoảng 16 lần**, nên khi huấn luyện dùng `class_weight="balanced"`.
+
+### Các bước tiền xử lý
+
+```mermaid
+flowchart TB
+    subgraph TR["🏋️ Lúc huấn luyện · train_fer.py"]
+        direction LR
+        D0["📥 FER-2013 Kaggle<br/>train/ + test/ · 35.887 ảnh<br/>48×48 xám · 7 lớp"] --> D1["🔀 Gộp 2 thư mục<br/>bỏ tên file trùng"] --> D2["🎲 Xáo trộn seed 42<br/>chia 70/15/15 theo từng lớp"] --> D3["📂 data_split/<br/>train · val · test"]
+        D3 --> G1["📐 Đọc xám 48×48<br/>flow_from_directory"] --> G2["🔄 Tăng cường (chỉ train)<br/>xoay ±15° · dịch 10% · zoom 15% · lật ngang"] --> G3["🔆 CLAHE 2.0 · 8×8"] --> G4["➗ ÷ 255"] --> G5["🧠 CNN<br/>batch 64 · class_weight balanced"]
+    end
+    subgraph INF["📷 Lúc suy luận · fer_preprocessing.preprocess_pipeline"]
+        direction LR
+        W0["📷 Khung BGR webcam / ảnh"] --> W1["⚫ Chuyển xám"] --> W2["🙂 Haar Cascade<br/>scale 1.1 · minNeighbors 5 · ≥ 30 px"] --> W3["🔲 Mở rộng khung 20%<br/>cắt ROI"] --> W4["📐 Resize 48×48"] --> W5["🔆 CLAHE"] --> W6["➗ ÷ 255 → 48×48×1<br/>validate_preprocessed_face"]
+    end
+    G5 -.-> M["💾 best_fer_model.keras"]
+    W6 --> M --> O["🎯 Xác suất 7 cảm xúc"]
+    classDef input fill:#E3F2FD,stroke:#1E88E5,stroke-width:2px,color:#0D47A1
+    classDef ctrl fill:#E8F5E9,stroke:#43A047,stroke-width:2px,color:#1B5E20
+    classDef comm fill:#FFF8E1,stroke:#F9A825,stroke-width:2px,color:#E65100
+    classDef proc fill:#EDE7F6,stroke:#5E35B1,stroke-width:2px,color:#311B92
+    classDef store fill:#E0F7FA,stroke:#00ACC1,stroke-width:2px,color:#006064
+    classDef out fill:#FFEBEE,stroke:#E53935,stroke-width:2px,color:#B71C1C
+    class D0,W0 input
+    class D1,D2,G1,G2,G3,G4,W1,W2,W3,W4,W5,W6 comm
+    class D3,M store
+    class G5 proc
+    class O out
+    style TR fill:#F8FAFC,stroke:#94A3B8,stroke-width:1px,stroke-dasharray:5 3,color:#334155
+    style INF fill:#F8FAFC,stroke:#94A3B8,stroke-width:1px,stroke-dasharray:5 3,color:#334155
+```
+
+<sub>🟦 Dữ liệu vào · 🟨 Tiền xử lý · 🟪 Trích đặc trưng / mô hình · 🩵 Lưu trữ · 🟥 Đầu ra</sub>
+
+| # | Việc làm | Code | Lý do | Kết quả |
+|:-:|---|---|---|---|
+| 1 | Gộp `train/` + `test/` gốc, bỏ ảnh trùng **tên file** trong cùng lớp | `rebuild_70_15_15_split()` | Tự chia lại để có tập **validation** riêng (FER Kaggle chỉ có train/test) | 35.887 ảnh |
+| 2 | Xáo trộn (seed 42) và chia **70/15/15 trong từng lớp**; kiểm tra tên trùng giữa các tập | như trên | Giữ tỉ lệ lớp ở cả 3 tập; phát hiện rò rỉ dữ liệu | 25.117 / 5.380 / 5.390 ảnh |
+| 3 | Đọc ảnh **xám 48×48** | `flow_from_directory(color_mode="grayscale", target_size=(48,48))` | Đúng định dạng gốc của FER-2013; mô hình nhỏ, chạy nhanh | Tensor 48×48×1 |
+| 4 | **Tăng cường dữ liệu** (chỉ tập train) | `ImageDataGenerator(rotation_range=15, width/height_shift 0.1, zoom 0.15, horizontal_flip, fill_mode="nearest")` | Mô phỏng mặt nghiêng, lệch khung, gần/xa; giảm overfit | Mỗi epoch thấy biến thể mới của ảnh |
+| 5 | **CLAHE** (clip 2.0, lưới 8×8) | `clahe_preprocessing_function` (train) · `apply_clahe` (suy luận) | Giảm ảnh hưởng ánh sáng không đều giữa các ảnh | Tương phản cục bộ đồng đều hơn |
+| 6 | **Chuẩn hoá ÷ 255** | `rescale=1/255` · `preprocess_face` | Đưa điểm ảnh về [0, 1] cho mạng học ổn định | float32 trong [0, 1] |
+| 7 | (Suy luận) **Phát hiện mặt** bằng Haar Cascade, **mở rộng khung 20 %** rồi cắt | `detect_faces`, `expand_box` | Ảnh webcam có cả nền; cần cắt đúng vùng mặt như ảnh FER | ROI khuôn mặt |
+| 8 | (Suy luận) Resize 48×48 → CLAHE → ÷ 255, **kiểm tra** shape/dtype/miền giá trị | `preprocess_face`, `validate_preprocessed_face` | Bảo đảm tensor đưa vào mô hình **giống hệt** lúc huấn luyện | 48×48×1, float32, [0, 1] |
+
+> Toàn bộ bước 5–8 nằm trong **một module dùng chung** `fer_preprocessing.py` cho cả huấn luyện và webcam, để tránh lệch tiền xử lý giữa hai giai đoạn.
+
+### 🎯 Đầu vào → đầu ra của mô hình
+
+| Thành phần | Mô tả |
+|---|---|
+| **Đầu vào** | 1 ảnh khuôn mặt **48 × 48 × 1** (2.304 giá trị độ sáng đã CLAHE, thang 0–1) |
+| **Đầu ra** | Vector **7 xác suất** (Softmax, tổng = 1) theo thứ tự `angry, disgust, fear, happy, sad, surprise, neutral` |
+| **Hậu xử lý** | Trung bình 5 khung gần nhất → lấy lớp xác suất cao nhất; nếu < 0,45 thì báo **"uncertain"** |
+
+**Vì sao chọn như vậy:**
+- **48×48 xám** là kích thước gốc của FER-2013. Phóng to không thêm thông tin, còn ảnh màu thì không có trong dữ liệu.
+- Mô hình dùng 4 khối tích chập để biến 2.304 điểm ảnh thành đặc trưng hình dạng (mắt, miệng, lông mày), sau đó **GlobalAveragePooling** gom lại thành vector, rồi Dense 256 → **7 đầu ra**, mỗi đầu ra ứng với một cảm xúc của bộ dữ liệu.
+- Đầu ra là **xác suất** chứ không chỉ nhãn, để làm mượt theo thời gian và từ chối khi không chắc chắn.
+
 ## 2. Huấn luyện (`train_fer.py`)
 
 | Thành phần | Cấu hình |
@@ -126,6 +210,9 @@ streamlit run app.py      # giao diện web xem camera + biểu đồ xác suấ
 5. Kiểm tra rò rỉ dữ liệu chỉ dựa trên **tên file**. FER-2013 có nhiều **ảnh trùng nội dung** nằm ở cả train lẫn test, nên vẫn có thể rò rỉ.
 6. **Thời gian suy luận ~86–100 ms** cho một mô hình 48×48 khá chậm, do gọi `model.predict()` cho từng khung (overhead lớn). Mỗi khung chỉ xử lý một mặt trong phần đo hiệu năng.
 7. Đường dẫn dữ liệu tuyệt đối `E:\phyton\...`. Mô hình chỉ có định dạng `.keras`, chưa tối ưu cho thiết bị nhúng.
+8. **Khung cắt mặt lúc huấn luyện và lúc chạy webcam khác nhau**: ảnh FER-2013 đã được **cắt sát mặt sẵn** (không chạy Haar khi huấn luyện), còn webcam cắt theo khung Haar **mở rộng thêm 20 % mỗi cạnh**. Vì vậy khuôn mặt webcam chiếm diện tích nhỏ hơn trong ảnh 48×48, cộng thêm vào lệch miền dữ liệu ở mục 3.
+9. **CLAHE lưới 8×8 trên ảnh chỉ 48×48** nên mỗi ô chỉ có 6×6 điểm ảnh. Cân bằng ở mức rất cục bộ có thể khuếch đại nhiễu nén JPEG và làm mất độ chuyển sáng tự nhiên của khuôn mặt.
+10. Danh sách file được lấy bằng `os.listdir` (thứ tự **phụ thuộc hệ điều hành**) trước khi xáo trộn, nên cùng seed 42 nhưng chạy trên máy khác có thể ra **cách chia khác**. Nên sắp xếp (`sorted`) trước khi xáo trộn.
 
 ## 7. Hướng khắc phục & tối ưu
 - **Mô hình mạnh hơn**: transfer learning (VGG-Face, ResNet18, EfficientNet-B0, MobileNetV3) với ảnh phóng lên 96–112 px; dùng **FER+** (nhãn đã làm sạch) hoặc **AffectNet / RAF-DB** cho biểu cảm tự nhiên. Trên FER-2013 các mô hình tốt hiện đạt khoảng 73–76 %.
